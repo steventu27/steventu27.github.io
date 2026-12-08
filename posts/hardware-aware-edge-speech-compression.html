@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="auto">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Half of Whisper-Tiny Is a Lookup Table: Memory Physics of On-Device Speech AI — Wentao Tu</title>
+  <meta name="description" content="Four concrete traps that break naive on-device speech deployments—Roofline memory walls, 51% vocabulary bloat, W4A16 NPU dequant stalls, and DDR ping-pong—and how rank-adaptive SVD, W4A8, and heterogeneous scheduling fix them." />
+  <link rel="canonical" href="https://steventu27.github.io/posts/hardware-aware-edge-speech-compression.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"
+          onload="renderMathInElement(document.body, {delimiters:[{left:'$$',right:'$$',display:true},{left:'\\(',right:'\\)',display:false}]});"></script>
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+
+  <div class="page-shell">
+    <header class="site-nav">
+      <a class="site-brand" href="../index.html">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span>← steventu27.github.io</span>
+      </a>
+      <nav class="nav-links" aria-label="Article Navigation">
+        <a href="../index.html#writing">All Writing</a>
+        <a href="https://github.com/steventu27/edge-roofline-lab" target="_blank" rel="noopener noreferrer">edge-roofline-lab ↗</a>
+        <a href="https://github.com/steventu27" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://orcid.org/0009-0007-8218-2213" target="_blank" rel="noopener noreferrer">ORCID</a>
+        <button class="theme-btn" id="themeToggle" type="button" aria-label="Toggle theme">Theme</button>
+      </nav>
+    </header>
+
+    <main class="article-wrap">
+      <!-- MANDATORY LINE 1 ABOVE-THE-FOLD FTC DISCLOSURE -->
+      <aside class="ftc-banner" role="note" aria-label="Employee and Personal Views Disclosure">
+        <strong>#googleemployee — Disclaimer:</strong> I am employed by Google, Inc., but this article was written independently in my personal time using only publicly available resources. All views, benchmarks, and opinions expressed here are solely my own and do not represent those of my employer.
+      </aside>
+
+      <header class="reveal reveal-1">
+        <p class="eyebrow">Part 0 · Hardware-Aware Edge AI Systems</p>
+        <h1 class="article-title">Half of Whisper-Tiny Is a Lookup Table: Memory Physics of On-Device Speech AI</h1>
+        <div class="article-meta">
+          <span>By Wentao Tu</span>
+          <span>·</span>
+          <span>~10 min read</span>
+          <span>·</span>
+          <span>Edge AI · ML Systems · Model Compression · Speech AI</span>
+        </div>
+      </header>
+
+      <article class="article-body reveal reveal-2">
+        <p style="font-size:17.5px; color:var(--ink);">
+          Open <code>openai/whisper-tiny</code>'s <code>config.json</code> and multiply two numbers: <code>51,865 × 384 = 19.9 million</code>.
+        </p>
+        <p style="font-size:17.5px; color:var(--ink);">
+          The entire model has 39 million parameters.
+        </p>
+        <p>
+          More than half of Whisper-tiny isn't an audio encoder. It isn't self-attention. It isn't even an MLP. It is a single static lookup table sitting in memory, mapping token IDs to vectors.
+        </p>
+        <p>
+          That single multiplication explains why so many first attempts at shrinking speech and multimodal models for edge devices disappoint in practice. Engineers prune attention heads, count FLOPs, or flip on off-the-shelf INT4 weight quantization—and then stare at the profiler wondering why latency barely moved or why a "tiny" multilingual model still eats half a gigabyte of RAM.
+        </p>
+        <p>
+          This post walks through <strong>four concrete traps</strong> that break naive edge speech deployments, using only public model configs, textbook hardware physics, and published literature—and lays out the three-part co-design stack (<strong>rank-adaptive SVD, <code>W4A8</code> mixed-precision quantization, and heterogeneous <code>CPU/GPU/NPU</code> partitioning</strong>) that fixes them.
+        </p>
+
+        <div class="explainer-box">
+          <div class="explainer-label">Why Start With Speech AI?</div>
+          <p style="margin:0;">
+            Real-time speech stacks—<strong>ASR, speech translation (AST), TTS, native Audio-to-Audio, and Audio-to-Action</strong>—hit every edge constraint at once: strict streaming deadlines (<code>RTF &lt; 1</code>), oversized multilingual vocabularies, and always-on privacy/cost pressure. Every memory and bandwidth law below carries straight over to <strong>pure-text LLMs</strong> and <strong>any-to-any multimodal pipelines (Image + Audio + Text → Text / Speech / Action)</strong>.
+          </p>
+        </div>
+
+        <h2>1. The Economics Reality Check: Why Bother Running Speech Locally?</h2>
+        <p>
+          Before touching quantization math, ask the pragmatic question: <em>why not just call a cloud API?</em>
+        </p>
+        <p>
+          If you are shipping an always-on voice device—a smart-home wall assistant, an assistive screen reader, an in-cabin automotive interface, or an offline factory terminal—cloud-only speech hits two hard walls: <strong>latency/privacy</strong> (raw indoor audio leaving the device over flaky networks) and <strong>recurring unit economics</strong>.
+        </p>
+        <p>
+          Hardware is sold once for a fixed margin. Cloud speech APIs bill per minute forever. Using public transcription rate cards—OpenAI's <code>$0.006/min</code> (<code>$0.36/hr</code>, <code>whisper-1</code>) and <code>$0.0045/min</code> (<code>$0.27/hr</code>, <code>gpt-transcribe</code>) [4]—here is what pure speech-to-text costs per device <em>before</em> you add an LLM or TTS:
+        </p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Daily Active Voice Usage / Device</th>
+                <th>Annual Audio Volume</th>
+                <th>Annual Cloud ASR OpEx ($0.0045–$0.006/min)</th>
+                <th>3-Year Cumulative Cloud ASR OpEx</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>15 min / day</strong> <em>(light command interface)</em></td>
+                <td>5,475 min (~91 hrs)</td>
+                <td><code>$25 – $33 / yr</code></td>
+                <td><code>$74 – $99</code></td>
+              </tr>
+              <tr>
+                <td><strong>1 hour / day</strong> <em>(daily household / office assistant)</em></td>
+                <td>21,900 min (~365 hrs)</td>
+                <td><code>$99 – $131 / yr</code></td>
+                <td><code>$296 – $394</code></td>
+              </tr>
+              <tr>
+                <td><strong>2 hours / day</strong> <em>(active assistive / smart-home hub)</em></td>
+                <td>43,800 min (~730 hrs)</td>
+                <td><code>$197 – $263 / yr</code></td>
+                <td><code>$591 – $788</code></td>
+              </tr>
+              <tr>
+                <td><strong>4 hours / day</strong> <em>(continuous ambient / industrial)</em></td>
+                <td>87,600 min (~1,460 hrs)</td>
+                <td><code>$394 – $526 / yr</code></td>
+                <td><code>$1,183 – $1,577</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>
+          If you sell a <code>$129</code> ambient voice device once and a household uses it for 2 hours a day, recurring transcription API bills (<code>$197–$263/yr</code>) wipe out your entire hardware margin before Month 8.
+        </p>
+
+        <figure class="article-figure">
+          <img src="../assets/figures/fig4_cloud_vs_edge_economics.svg" alt="Unit economics of always-on voice AI comparing cumulative cloud speech API costs against an illustrative one-time edge hardware BOM band" />
+          <figcaption>
+            <strong>Figure 4:</strong> Cumulative 3-year per-device cloud ASR OpEx across daily active usage tiers vs. an illustrative one-time edge hardware BOM band (<code>$30–$120</code>). At 1–2 hours/day, cloud transcription bills overtake fixed edge silicon BOM inside 6–12 months.
+          </figcaption>
+        </figure>
+
+        <h2>2. Trap #1: You Cut FLOPs in Half, and Latency Barely Moves</h2>
+        <p>
+          Suppose you take a speech model, prune half of its compute, and run it on a mobile SoC with a 20 TOPS INT8 NPU. Why doesn't decoding get 2× faster?
+        </p>
+        <p>
+          Because under the <strong>Roofline model</strong> (Williams, Waterman &amp; Patterson, 2009) [5], throughput is capped by whichever hits first—your chip's compute ceiling or how fast you can haul bytes out of off-chip memory:
+        </p>
+        <div class="equation-block">
+          $$\text{Attainable Throughput} = \min\Big(\text{Peak Compute},\;\; \text{Arithmetic Intensity} \times \text{Memory Bandwidth}\Big)$$
+        </div>
+        <ul>
+          <li><strong>Audio Encoder / Prefill (Compute-Bound):</strong> You pass hundreds of audio frames through the encoder in parallel. Each weight read from DRAM gets reused across all those frames, so arithmetic intensity is high and NPU MAC arrays stay busy.</li>
+          <li><strong>Autoregressive Decoding at <code>batch = 1</code> (Memory-Bandwidth-Bound):</strong> You generate one token at a time. To produce that single token, you stream the entire decoder weight footprint from off-chip LPDDR into the chip, multiply it against one tiny vector, and throw the weights away. Arithmetic intensity drops to <code>~1–2 ops/byte</code>. Your 20 TOPS NPU spends almost its entire life waiting on mobile LPDDR.</li>
+        </ul>
+        <p>
+          Moving data off-chip also kills your battery. In Mark Horowitz's classic ISSCC 2014 energy breakdown (45nm 0.9V baseline) [6], an 8-bit integer multiply costs <strong>~0.2 pJ</strong>, while a single 32-bit off-chip DRAM read costs <strong>~640 pJ</strong>—roughly <strong>3,200× more energy</strong> to fetch a number than to multiply it.
+        </p>
+
+        <figure class="article-figure">
+          <img src="../assets/figures/fig1_roofline_energy.svg" alt="Conceptual edge SoC roofline comparing audio encoder prefill versus batch=1 autoregressive decoding, paired with Horowitz ISSCC 2014 operation energy hierarchy" />
+          <figcaption>
+            <strong>Figure 1:</strong> (a) Conceptual edge SoC Roofline showing compute-bound audio encoder prefill vs. memory-bandwidth-bound <code>batch=1</code> autoregressive decoding—cutting bytes per parameter lifts decode throughput directly along the memory roof. (b) Operation energy hierarchy from Horowitz (ISSCC 2014, 45nm baseline), showing the ~3,200× gap between an INT8 multiply (~0.2 pJ) and an off-chip DRAM read (~640 pJ).
+          </figcaption>
+        </figure>
+
+        <h2>3. Trap #2: You Quantize Weights, Yet Compact Multilingual Models Are Still Bloated</h2>
+        <p>
+          In a 70B cloud LLM, a 100M-parameter token embedding table is <code>&lt;0.2%</code> of the model. In a compact edge speech model supporting dozens of languages, that exact same lookup table dominates the model. You can verify this in 10 lines of Python straight from public <code>MIT</code> / <code>Apache-2.0</code> Hugging Face configs [1, 2, 3]:
+        </p>
+
+<pre><code># Reproducible check from public MIT / Apache-2.0 Hugging Face config.json specs
+# (Input/output token embeddings are tied in standard decoders)
+models = [
+    ("Whisper-tiny (MIT)",          51_865,  384,   39.0e6),
+    ("Whisper-base (MIT)",          51_865,  512,   74.0e6),
+    ("Moonshine-tiny (MIT)",        32_768,  288,   27.0e6),
+    ("Moonshine-base (MIT)",        32_768,  416,   61.0e6),
+    ("Qwen3-ASR-0.6B (Apache-2.0)",151_936, 1024,  800.0e6),  # ~0.6B LLM + ~0.18B audio tower
+    ("Whisper-small (MIT)",         51_865,  768,  244.0e6),
+]
+for name, vocab, d_model, total in models:
+    emb = vocab * d_model
+    print(f"{name:28s} | Embedding: {emb/1e6:6.2f}M / {total/1e6:5.1f}M ({100*emb/total:5.1f}%)")</code></pre>
+
+        <ul>
+          <li><strong><code>Whisper-tiny</code> (<code>39M</code> total):</strong> <code>19.92M</code> parameters (<strong><code>51.1%</code></strong>) sit inside the tied token embedding matrix.</li>
+          <li><strong><code>Whisper-base</code> (<code>74M</code>) &amp; <code>Moonshine-tiny</code> (<code>27M</code>):</strong> <strong><code>35.9%</code></strong> and <strong><code>35.0%</code></strong> go to embeddings.</li>
+          <li><strong><code>Qwen/Qwen3-ASR-0.6B</code> (<code>Apache-2.0</code>, <code>vocab = 151,936</code>, <code>d = 1,024</code>):</strong> the token embedding matrix alone is <strong><code>155.6M</code> parameters (<code>~311 MB</code> in FP16)</strong>—roughly 26% of its 0.6B LLM decoder (<code>19.4%</code> of the full ~0.8B audio-encoder + LLM stack).</li>
+        </ul>
+        <p>
+          (And don't forget encoder waste: as the <strong>Moonshine</strong> paper [2] pointed out, Whisper's fixed 30-second audio window forces a 3-second voice command to pay for 27 seconds of zero-padded encoder compute.)
+        </p>
+
+        <figure class="article-figure">
+          <img src="../assets/figures/fig2_embedding_tax.svg" alt="Horizontal stacked bar chart showing vocabulary embedding parameter shares across Whisper, Moonshine, and Qwen3-ASR-0.6B" />
+          <figcaption>
+            <strong>Figure 2:</strong> Parameter breakdown of six permissive (<code>MIT</code> / <code>Apache-2.0</code>) open speech models computed directly from Hugging Face configs. Vocabulary tables consume 22%–51% of compact edge ASR models and 155.6M parameters (~311 MB FP16) in <code>Qwen3-ASR-0.6B</code>.
+          </figcaption>
+        </figure>
+
+        <h3>The Fix: Rank-Adaptive SVD</h3>
+        <p>
+          Quantizing a 152K-row embedding table to 4 bits cuts its bytes by 4×, but aggressive low-bit quantization often hurts rare-language Word Error Rate (WER) where tail tokens depend on sharp singular directions. Low-rank factorization shrinks the matrix dimensions directly—factoring <code>V × d</code> into <code>U (V × r)</code> and <code>V^T (r × d)</code>. Naive SVD fails when dropped singular values multiply against large activation outliers, which recent methods fixed via activation rescaling (<strong>ASVD</strong>, Yuan et al., 2023 [7]) and truncation-aware whitening (<strong>SVD-LLM</strong>, Wang et al., ICLR 2025 [8]). Because the resulting factors are pure <strong>dense low-rank matmuls</strong>, they fit closer to on-chip SRAM and run cleanly on standard NPUs.
+        </p>
+
+        <h2>4. Trap #3: You Flip On W4A16 Quantization, and Your Edge NPU Doesn't Speed Up</h2>
+        <p>
+          Here is a trap that catches almost everyone moving from cloud GPUs to mobile silicon: <em>"I quantized weights to 4-bit (<code>W4A16</code>), so it should run 4× faster!"</em>
+        </p>
+        <p>
+          Weight-only schemes like <strong>AWQ</strong> [10] cut DRAM weight reads, but unpack and dequantize 4-bit weights back to FP16 on the fly. On mobile and embedded NPUs built primarily around high-throughput INT8 MAC arrays, FP16 dequantization loops and FP16 activation bandwidth burn away the theoretical speedup (documented systematically by <strong>QServe</strong> [11]). Conversely, pure <code>W8A8</code> (<strong>SmoothQuant</strong> [9]) uses native INT8 arrays but reads 2× more weight bytes from DRAM.
+        </p>
+        <p>
+          <strong>The Fix — <code>W4A8</code> Mixed-Precision Co-Design:</strong> Pairing 4-bit weight storage (<code>W4</code>) with 8-bit integer activations (<code>A8</code>) halves DRAM weight traffic vs. <code>W8A8</code>, unpacks directly into fast native INT8 NPU arrays, and leaves the tiny (&lt;5%) sensitivity-critical audio front-end layers in higher precision.
+        </p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Method Family</th>
+                <th>Key Public Papers</th>
+                <th>Weight Reduction</th>
+                <th>DRAM Relief (batch=1)</th>
+                <th>Edge NPU INT8 Alignment</th>
+                <th>Tail WER Risk</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Uniform <code>W8A8</code></strong></td>
+                <td><code>SmoothQuant</code> [9]</td>
+                <td>~2× vs. FP16</td>
+                <td>Moderate (2×)</td>
+                <td><strong>High</strong> (native INT8)</td>
+                <td>Low–Moderate</td>
+              </tr>
+              <tr>
+                <td><strong>Weight-Only <code>W4A16</code></strong></td>
+                <td><code>AWQ</code> [10], GPTQ</td>
+                <td>~3.5–4×</td>
+                <td><strong>High</strong> (~3.5×)</td>
+                <td>Low–Moderate (FP16 dequant stall)</td>
+                <td>Moderate</td>
+              </tr>
+              <tr>
+                <td><strong>Mixed-Precision <code>W4A8</code></strong></td>
+                <td><code>QServe</code> [11]</td>
+                <td>~3.5–4×</td>
+                <td><strong>High</strong> (~3.5×)</td>
+                <td><strong>High</strong> (unpacks to INT8 MACs)</td>
+                <td>Low–Moderate (front-end protected)</td>
+              </tr>
+              <tr>
+                <td><strong>Unstructured Pruning</strong></td>
+                <td>Magnitude / Wanda</td>
+                <td>High (sparse)</td>
+                <td>Low on dense NPUs</td>
+                <td><strong>Poor</strong> (dense arrays hate irregular zeros)</td>
+                <td>High on low-resource languages</td>
+              </tr>
+              <tr>
+                <td><strong>Rank-Adaptive SVD + Codebooks</strong></td>
+                <td><code>ASVD</code> [7], <code>SVD-LLM</code> [8]</td>
+                <td><strong>Very High</strong> on large <code>V×d</code></td>
+                <td><strong>Very High</strong> (SRAM-closer)</td>
+                <td><strong>High</strong> (pure dense matmuls)</td>
+                <td><strong>Low</strong> with per-layer rank budget</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2>5. Trap #4: Every Layer Is Compressed, Yet Streaming Still Stutters</h2>
+        <p>
+          Even after shrinking embeddings with SVD and quantizing weights to <code>W4A8</code>, naive runtime deployment can lose 3–5× latency to <strong>DDR ping-pong</strong>. Dense static-shape matmuls belong on the <strong>NPU</strong>, while dynamic audio framing, beam search, and gather ops fall back to the <strong>ARM CPU</strong>. Careless graph splits bounce intermediate activations back and forth across off-chip DRAM—paying Horowitz's ~640 pJ tax repeatedly. Putting all three stages together gives the complete hardware-aware co-design stack:
+        </p>
+
+        <figure class="article-figure">
+          <img src="../assets/figures/fig3_three_pillar_pipeline.svg" alt="Three-pillar hardware-aware compression and heterogeneous deployment pipeline covering Rank-Adaptive SVD, W4A8 quantization, and heterogeneous CPU/GPU/NPU scheduling" />
+          <figcaption>
+            <strong>Figure 3:</strong> Vendor-neutral three-pillar stack combining rank-adaptive SVD factorization, <code>W4A8</code> mixed-precision quantization, and heterogeneous <code>CPU/GPU/NPU</code> graph partitioning across open runtimes.
+          </figcaption>
+        </figure>
+
+        <h2>6. When NOT to Do Any of This (Honest Caveats)</h2>
+        <div class="explainer-box">
+          <div class="explainer-label">Honest Boundaries · Skip This Stack If...</div>
+          <ol style="margin:6px 0 0; padding-left:20px;">
+            <li><strong>Low-volume, cloud-OK apps:</strong> If users speak 3 minutes/day over solid Wi-Fi without strict local-privacy constraints, a <code>$0.0045/min</code> cloud API costs ~$5/user/year. Don't spend months writing custom low-rank kernels to save five bucks.</li>
+            <li><strong>Large-batch server serving (<code>batch = 32–128</code> on H100/A100):</strong> At large batches, decoding shifts back toward compute-bound, inverting many of the <code>batch = 1</code> LPDDR trade-offs above.</li>
+            <li><strong>Tiny English-only wake-word vocabularies:</strong> If your vocabulary has 50–1,000 tokens, embeddings aren't your bottleneck—standard INT8 PTQ and clean front-end framing already get you ~90% of the win.</li>
+          </ol>
+        </div>
+
+        <h2>7. What We Actually Need Next: Open Cross-Device CSV Benchmarks</h2>
+        <p>
+          Across open deployment stacks—<strong>PyTorch ExecuTorch</strong>, <strong>ONNX Runtime</strong>, <strong>whisper.cpp</strong>, <strong>MLIR</strong> toolchains, and open mobile runtimes like <strong>LiteRT</strong>—practitioners still lack apples-to-apples real-hardware baselines across four metrics: (1) per-language WER on permissive <code>CC BY 4.0</code> datasets (<strong>LibriSpeech</strong>, 102-language <strong>FLEURS</strong>, and <strong>MLS</strong>), (2) Disk size + Peak RSS RAM, (3) end-to-end <code>TTFT</code> and <code>RTF</code>, and (4) unit-cost break-even.
+        </p>
+        <p>
+          Want to model these exact Roofline and embedding/KV-cache ceilings on your own target hardware right now? Try the open-source <a href="https://github.com/steventu27/edge-roofline-lab" target="_blank" rel="noopener noreferrer"><code>edge-roofline-lab</code></a> analytical toolkit (zero-dependency Python CLI + offline SVG dashboard). Coming next in this series: <strong>Explainer E1: Why a "3B" Model Blows Past 4 GB RAM</strong>, applying the same byte and bandwidth arithmetic to edge LLM and multimodal KV caches. If you're fighting tight RAM ceilings (<code>&lt;512 MB</code>, <code>&lt;2 GB</code>, or <code>&lt;4 GB</code>) on local speech or multimodal hardware, email <a href="mailto:steventu27@gmail.com">steventu27@gmail.com</a> with the public models and boards you'd like to see modeled next.
+        </p>
+
+        <h2>References (100% Public Literature &amp; Pricing)</h2>
+        <ol class="references">
+          <li>Radford, A., et al. (2023). <em>Robust Speech Recognition via Large-Scale Weak Supervision (Whisper).</em> ICML 2023.</li>
+          <li>Moonshine AI / Useful Sensors (2024). <em>Moonshine: Speech Recognition for Live Transcription and Voice Commands.</em> arXiv:2410.15608.</li>
+          <li>Qwen Team / Alibaba (2025/2026). <em>Qwen3-ASR (<code>Qwen/Qwen3-ASR-0.6B</code>, Apache-2.0): Multilingual Speech-LLM Architecture &amp; Public Model Card.</em> Hugging Face.</li>
+          <li>OpenAI Public API Pricing (<code>whisper-1</code> at $0.006/min; <code>gpt-transcribe</code> at $0.0045/min).</li>
+          <li>Williams, S., Waterman, A., &amp; Patterson, D. (2009). <em>Roofline: An Insightful Visual Performance Model for Multicore Architectures.</em> Communications of the ACM, 52(4), 65–76.</li>
+          <li>Horowitz, M. (2014). <em>Computing's Energy Problem (and what we can do about it).</em> IEEE ISSCC 2014 Plenary Keynote.</li>
+          <li>Yuan, Z., et al. (2023). <em>ASVD: Activation-aware Singular Value Decomposition for Compressing Large Language Models.</em> arXiv:2312.05821.</li>
+          <li>Wang, X., Zheng, Y., Wan, Z., &amp; Zhang, M. (2025). <em>SVD-LLM: Truncation-aware Singular Value Decomposition for Large Language Model Compression.</em> ICLR 2025.</li>
+          <li>Xiao, G., et al. (2023). <em>SmoothQuant: Accurate and Efficient Post-Training Quantization for Large Language Models.</em> ICML 2023.</li>
+          <li>Lin, J., et al. (2024). <em>AWQ: Activation-aware Weight Quantization for LLM Compression and Acceleration.</em> MLSys 2024.</li>
+          <li>Lin, Y., et al. (2024). <em>QServe: W4A8KV4 Quantization and System Co-design for Efficient LLM Serving.</em> arXiv:2405.04532.</li>
+        </ol>
+      </article>
+    </main>
+
+    <footer class="site-footer">
+      <div class="footer-links">
+        <a href="../index.html">Personal Site (steventu27.github.io)</a>
+        <a href="https://github.com/steventu27/edge-roofline-lab" target="_blank" rel="noopener noreferrer">edge-roofline-lab</a>
+        <a href="https://github.com/steventu27" target="_blank" rel="noopener noreferrer">GitHub (@steventu27)</a>
+        <a href="https://huggingface.co/steven27" target="_blank" rel="noopener noreferrer">Hugging Face (@steven27)</a>
+        <a href="https://orcid.org/0009-0007-8218-2213" target="_blank" rel="noopener noreferrer">ORCID</a>
+        <a href="https://openreview.net/profile?id=~Wentao_Tu1" target="_blank" rel="noopener noreferrer">OpenReview</a>
+        <a href="mailto:steventu27@gmail.com">steventu27@gmail.com</a>
+      </div>
+      <p class="disclaimer-text">
+        © 2026 Wentao Tu · Independent Edge-AI Research &amp; Technical Writing.
+      </p>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      const root = document.documentElement;
+      const btn = document.getElementById("themeToggle");
+      const saved = localStorage.getItem("steventu27-theme");
+      if (saved === "dark" || saved === "light") {
+        root.setAttribute("data-theme", saved);
+      }
+      function updateLabel() {
+        const current = root.getAttribute("data-theme");
+        const isDark = current === "dark" || (current === "auto" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        btn.textContent = isDark ? "Light" : "Dark";
+      }
+      updateLabel();
+      btn.addEventListener("click", function () {
+        const current = root.getAttribute("data-theme");
+        const isDark = current === "dark" || (current === "auto" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        const next = isDark ? "light" : "dark";
+        root.setAttribute("data-theme", next);
+        localStorage.setItem("steventu27-theme", next);
+        updateLabel();
+      });
+    })();
+  </script>
+</body>
+</html>

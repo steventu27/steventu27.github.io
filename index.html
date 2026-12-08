@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="auto">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wentao Tu — Edge AI Systems, Model Compression &amp; Inference Infrastructure</title>
+  <meta name="description" content="Wentao Tu — ML Systems Engineer & Independent Researcher working on hardware-aware model compression, multimodal edge AI, and heterogeneous inference infrastructure." />
+  <link rel="canonical" href="https://steventu27.github.io/" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+
+  <div class="page-shell">
+    <header class="site-nav">
+      <a class="site-brand" href="index.html">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span>steventu27.github.io</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary Navigation">
+        <a href="#focus">Research</a>
+        <a href="#writing">Writing</a>
+        <a href="#opensource">Open Source</a>
+        <a href="#service">Community &amp; Service</a>
+        <a href="#background">Background</a>
+        <button class="theme-btn" id="themeToggle" type="button" aria-label="Toggle theme">Theme</button>
+      </nav>
+    </header>
+
+    <!-- HERO + CANONICAL 4-HUB IDENTITY RAIL -->
+    <section class="hero reveal reveal-1">
+      <div>
+        <p class="eyebrow">ML Systems · Any-to-Any Edge AI · Inference Infrastructure</p>
+        <h1 class="hero-name">Wentao Tu</h1>
+        <p class="hero-lead">
+          I research and engineer <strong>hardware-aware model compression and heterogeneous inference systems</strong> that enable real-time, privacy-preserving AI to run locally on resource-constrained edge silicon—spanning the full speech stack (<strong>ASR, AST, TTS, Audio-to-Audio, Audio-to-Action</strong>), <strong>conversational LLMs</strong>, and unified <strong>multimodal (Image + Audio + Text → Text / Speech / Action)</strong> pipelines.
+        </p>
+        <p class="hero-lead" style="font-size:15px; margin-bottom:0;">
+          My independent writing, open-source toolkits, and reproducible cross-device benchmarks are built strictly on permissive public models and datasets so researchers, embedded engineers, and hardware startups can adopt them across modalities without cloud lock-in.
+        </p>
+      </div>
+
+      <aside class="identity-card" aria-label="Canonical Academic and Code Profiles">
+        <h2>Canonical Profiles</h2>
+        <ul class="identity-list">
+          <li>
+            <a class="identity-link" href="https://github.com/steventu27" target="_blank" rel="noopener noreferrer">
+              <span class="id-label">GitHub</span>
+              <span class="id-handle">@steventu27 ↗</span>
+            </a>
+          </li>
+          <li>
+            <a class="identity-link" href="https://orcid.org/0009-0007-8218-2213" target="_blank" rel="noopener noreferrer">
+              <span class="id-label">ORCID</span>
+              <span class="id-handle">0009-0007-8218-2213 ↗</span>
+            </a>
+          </li>
+          <li>
+            <a class="identity-link" href="https://openreview.net/profile?id=~Wentao_Tu1" target="_blank" rel="noopener noreferrer">
+              <span class="id-label">OpenReview</span>
+              <span class="id-handle">~Wentao_Tu1 ↗</span>
+            </a>
+          </li>
+          <li>
+            <a class="identity-link" href="https://huggingface.co/steven27" target="_blank" rel="noopener noreferrer">
+              <span class="id-label">Hugging Face</span>
+              <span class="id-handle">@steven27 ↗</span>
+            </a>
+          </li>
+          <li>
+            <a class="identity-link" href="https://www.webofscience.com/wos/author/record/RRJ-5375-2026" target="_blank" rel="noopener noreferrer">
+              <span class="id-label">Web of Science</span>
+              <span class="id-handle">RRJ-5375-2026 ↗</span>
+            </a>
+          </li>
+          <li>
+            <a class="identity-link" href="mailto:steventu27@gmail.com">
+              <span class="id-label">Email</span>
+              <span class="id-handle">steventu27@gmail.com</span>
+            </a>
+          </li>
+        </ul>
+      </aside>
+    </section>
+
+    <!-- RESEARCH FOCUS: 3 INTERLOCKING PILLARS -->
+    <section class="section reveal reveal-2" id="focus">
+      <div class="section-header">
+        <h2 class="section-title">Research Focus</h2>
+        <span class="section-kicker">Three-Pillar Hardware-Algorithm Co-Design</span>
+      </div>
+
+      <div class="pillars-grid">
+        <article class="pillar-card">
+          <div class="pillar-num">PILLAR 01</div>
+          <h3>Rank-Adaptive SVD &amp; Low-Rank Factorization</h3>
+          <p>
+            Compressing oversized multilingual token vocabularies and acoustic codebooks via activation- and truncation-aware low-rank decomposition so compact factors remain closer to on-chip SRAM without harming tail-language accuracy.
+          </p>
+        </article>
+
+        <article class="pillar-card">
+          <div class="pillar-num">PILLAR 02</div>
+          <h3>Hardware-Aware Mixed-Precision Quantization</h3>
+          <p>
+            Co-designing <code>W4A8</code> and sensitivity-aware mixed-precision schemes that cut off-chip DRAM reads while mapping directly onto native INT8 NPU/DSP multiply-accumulate pipelines without FP16 dequantization stalls.
+          </p>
+        </article>
+
+        <article class="pillar-card">
+          <div class="pillar-num">PILLAR 03</div>
+          <h3>Heterogeneous CPU / GPU / NPU Scheduling</h3>
+          <p>
+            Graph-level partitioning, memory-hierarchy modeling, and pipelined execution across heterogeneous edge SoCs to eliminate DDR ping-pong fallbacks and deliver deterministic real-time streaming (<code>RTF &lt; 1</code>).
+          </p>
+        </article>
+      </div>
+
+      <div class="any2any-matrix" aria-label="Any-to-Any On-Device Multimodal Inference Scope">
+        <div class="any2any-col">
+          <h4>Modality Inputs</h4>
+          <div class="any2any-pills">
+            <span class="any2any-pill">Speech / Audio</span>
+            <span class="any2any-pill">Image / Camera / Vision</span>
+            <span class="any2any-pill">Text / Context</span>
+          </div>
+        </div>
+        <div class="any2any-arrow" aria-hidden="true">→</div>
+        <div class="any2any-col core">
+          <h4>Hardware-Aware Edge Stack</h4>
+          <div class="any2any-pills">
+            <span class="any2any-pill">Rank-Adaptive SVD</span>
+            <span class="any2any-pill">W4A8 / KV4 Quant</span>
+            <span class="any2any-pill">Perf Estimation &amp; Fusion</span>
+            <span class="any2any-pill">CPU / GPU / NPU</span>
+          </div>
+        </div>
+        <div class="any2any-arrow" aria-hidden="true">→</div>
+        <div class="any2any-col">
+          <h4>Outputs &amp; Edge Verticals</h4>
+          <div class="any2any-pills">
+            <span class="any2any-pill">Text (ASR · AST · Chat)</span>
+            <span class="any2any-pill">Speech (TTS · Audio-to-Audio)</span>
+            <span class="any2any-pill">Actions (Audio / Vision-to-Action)</span>
+            <span class="any2any-pill">Automotive &amp; Physical-AI Perception</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="modality-strip">
+        <strong>Two Deployment Verticals, One Co-Design Foundation:</strong> My work spans <strong>consumer/ambient any-to-any multimodal devices</strong> (ASR, AST, TTS, Audio-to-Audio, pure-text LLMs, and Image + Audio → Text / Speech / Action) and <strong>safety-critical automotive &amp; physical-AI NPU silicon</strong> (hardware cost modeling, zero-shot latency estimation, operator fusion, and real-time vision/VLA deployment). My open analytical toolkit (<a href="https://github.com/steventu27/edge-roofline-lab" target="_blank" rel="noopener noreferrer"><code>edge-roofline-lab</code></a>) provides reproducible Roofline, KV-cache, and hardware-cost diagnostics across both domains.
+      </div>
+    </section>
+
+    <!-- TECHNICAL WRITING & FIRST-PRINCIPLES EXPLAINERS (FILTERABLE BY TRACK) -->
+    <section class="section reveal reveal-3" id="writing">
+      <div class="section-header">
+        <h2 class="section-title">Technical Writing &amp; Explainers</h2>
+        <span class="section-kicker">Organized by Edge Co-Design Track · Cross-Posted Free on Medium</span>
+      </div>
+
+      <div class="filter-bar" role="tablist" aria-label="Filter articles by technical track">
+        <button class="filter-btn active" type="button" data-filter="all">All Tracks (6)</button>
+        <button class="filter-btn" type="button" data-filter="speech">Speech &amp; Audio</button>
+        <button class="filter-btn" type="button" data-filter="llm-infra">LLMs &amp; Multimodal Infra</button>
+        <button class="filter-btn" type="button" data-filter="automotive">Automotive &amp; NPU Co-Design</button>
+        <button class="filter-btn" type="button" data-filter="perspectives">AI Perspectives &amp; Craft</button>
+      </div>
+
+      <div class="post-list">
+        <a class="post-card featured" data-track="speech" href="posts/hardware-aware-edge-speech-compression.html">
+          <div class="post-meta">
+            <span class="status-pill status-live">Published · Part 0</span>
+            <span class="track-badge">Track 1 · Speech &amp; Audio</span>
+            <span>~10 min read · 4 SVG figures</span>
+          </div>
+          <h3>Half of Whisper-Tiny Is a Lookup Table: Memory Physics of On-Device Speech AI</h3>
+          <p class="post-excerpt">
+            Multiply <code>51,865 × 384</code> in <code>whisper-tiny</code> and 19.9M of its 39M parameters sit in one static table. A four-trap engineering breakdown of Roofline walls, vocabulary bloat (<code>Whisper</code>, <code>Moonshine</code>, <code>Qwen3-ASR-0.6B</code>), <code>W4A16</code> NPU stalls, and DDR ping-pong—plus honest caveats on when not to compress locally.
+          </p>
+          <div class="tag-row">
+            <span class="tag">Edge AI</span>
+            <span class="tag">Roofline &amp; Energy</span>
+            <span class="tag">Rank-Adaptive SVD</span>
+            <span class="tag">W4A8 Quantization</span>
+            <span class="tag">Any-to-Any Audio</span>
+          </div>
+        </a>
+
+        <div class="post-card upcoming" data-track="llm-infra">
+          <div class="post-meta">
+            <span class="status-pill status-soon">Coming Next · Explainer E1</span>
+            <span class="track-badge">Track 2 · LLMs &amp; Multimodal Infra</span>
+            <span>~10 min read · 3 SVG figures</span>
+          </div>
+          <h3>Why a "3B" Model Blows Past 4 GB RAM: KV-Cache Arithmetic for Edge LLMs</h3>
+          <p class="post-excerpt" style="margin-bottom:0;">
+            Feed 32K tokens to a 0.79 GiB 4-bit <code>Qwen3-1.7B</code> and its FP16 KV cache explodes to 3.50 GiB—4.4× larger than the model itself. Exact byte and bandwidth math across <code>Phi-3.5-mini</code>, <code>Qwen3</code>, and <code>Llama-3.2-3B</code>, plus the four practical levers (GQA/MLA, <code>KIVI</code>/<code>W4A8KV4</code>, speculative decoding, hybrid routing) and honest caveats.
+          </p>
+        </div>
+
+        <div class="post-card upcoming" data-track="llm-infra">
+          <div class="post-meta">
+            <span class="status-pill status-soon">Coming Next · Empirical Follow-Up</span>
+            <span class="track-badge">Track 2 · LLMs &amp; Multimodal Infra</span>
+            <span>~9 min read · Apple M4 Metal CSV</span>
+          </div>
+          <h3>I Tested My KV-Cache Math on an M4 MacBook Air: Theory vs. Reality at 32K Context</h3>
+          <p class="post-excerpt" style="margin-bottom:0;">
+            Real <code>llama.cpp</code> Apple M4 Metal measurements of <code>Qwen3-1.7B-Q4_K_M</code> from 0 to 32K tokens (<code>f16 / q8_0 / q4_0</code> KV): <code>q4_0</code> hits <code>30.9 tok/s</code> (<strong>2.04× faster</strong>) and cuts Metal RAM by 52% at 32K—while revealing an 8K crossover where quantized KV is slower below 4K, plus a macOS <code>/usr/bin/time -l</code> 2× accounting trap.
+          </p>
+        </div>
+
+        <div class="post-card upcoming" data-track="automotive">
+          <div class="post-meta">
+            <span class="status-pill status-soon">Coming Next · Explainer E2</span>
+            <span class="track-badge">Track 3 · Automotive &amp; NPU Co-Design</span>
+            <span>~10 min read · 3 SVG figures</span>
+          </div>
+          <h3>Why a "100 TOPS" Edge NPU Runs at 14%: Latency Math for Physical AI</h3>
+          <p class="post-excerpt" style="margin-bottom:0;">
+            Divide <code>550 GOPS</code> by <code>100 TOPS</code> and the brochure promises <code>5.5 ms</code>—yet an unfused 6-camera BEV + VLA graph lands at <code>39.8 ms</code> (<code>13.8%</code> utilization). Exact <code>1,000 OPS/B</code> Roofline math, <code>64×64</code> array packing, depth-first <code>8 MB</code> SRAM fusion (<code>7.3×</code> less DRAM → <code>11.4 ms</code>), and honest caveats on when zero-shot models lie.
+          </p>
+        </div>
+
+        <div class="post-card upcoming" data-track="perspectives">
+          <div class="post-meta">
+            <span class="status-pill status-soon">Upcoming · Essay 01</span>
+            <span class="track-badge">Track 4 · AI Perspectives &amp; Craft</span>
+          </div>
+          <h3>The AI-Augmented Systems Engineer: How to Leverage AI Agents Without Losing First-Principles Rigor</h3>
+          <p class="post-excerpt" style="margin-bottom:0;">
+            Practical, public-tool engineering workflows for combining AI coding/research assistants with deterministic verification, roofline sanity checks, and reproducible benchmarking.
+          </p>
+        </div>
+
+        <div class="post-card upcoming" data-track="perspectives">
+          <div class="post-meta">
+            <span class="status-pill status-soon">Upcoming · Essay 02</span>
+            <span class="track-badge">Track 4 · AI Perspectives &amp; Craft</span>
+          </div>
+          <h3>Cloud Monopoly vs. Edge Pluralism: Why the Next Wave of AI Value Shifts to Latency, Privacy, and Unit Economics</h3>
+          <p class="post-excerpt" style="margin-bottom:0;">
+            An industry perspective on why frontier cloud scale alone cannot unlock always-on consumer, assistive, and physical-AI products—and how compressed on-device stacks reshape the equation.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- OPEN SOURCE & PUBLIC BENCHMARKS -->
+    <section class="section reveal reveal-4" id="opensource">
+      <div class="section-header">
+        <h2 class="section-title">Open Source &amp; Benchmarks</h2>
+        <span class="section-kicker">Clean-Room Analytical Toolkits &amp; Upstream Contributions (Apache-2.0)</span>
+      </div>
+
+      <div class="two-col">
+        <article class="repo-card">
+          <div>
+            <div class="post-meta" style="margin-bottom:6px;">
+              <span class="status-pill status-live">Live · Apache-2.0</span>
+            </div>
+            <h3>edge-roofline-lab</h3>
+            <p>
+              Zero-dependency Python analytical engine, single-file offline interactive SVG dashboard, and reproducible Apple M4 <code>0 → 32K</code> KV-cache raw CSV benchmarks covering Roofline ceilings, memory walls, and quantization/SVD Pareto trade-offs for edge LLMs, VLMs, speech models, and NPUs.
+            </p>
+          </div>
+          <a class="repo-link" href="https://github.com/steventu27/edge-roofline-lab" target="_blank" rel="noopener noreferrer">Explore edge-roofline-lab on GitHub ↗</a>
+        </article>
+
+        <article class="repo-card">
+          <div>
+            <div class="post-meta" style="margin-bottom:6px;">
+              <span class="status-pill status-live">Public Profile · All Tracks</span>
+            </div>
+            <h3>github.com/steventu27</h3>
+            <p>
+              Public upstream commits, issues, and technical discussions across open-source on-device ML runtimes, compiler passes, and heterogeneous edge inference ecosystems.
+            </p>
+          </div>
+          <a class="repo-link" href="https://github.com/steventu27" target="_blank" rel="noopener noreferrer">Browse Public Profile on GitHub ↗</a>
+        </article>
+      </div>
+    </section>
+
+    <!-- COMMUNITY & ACADEMIC SERVICE -->
+    <section class="section" id="service">
+      <div class="section-header">
+        <h2 class="section-title">Community &amp; Academic Service</h2>
+        <span class="section-kicker">Peer Review · Open Benchmarks · Reproducible Systems</span>
+      </div>
+
+      <div class="two-col">
+        <article class="repo-card">
+          <div>
+            <h3 style="font-family:var(--font-serif); font-size:1.12rem;">Open Benchmarks &amp; Technical Writing</h3>
+            <p>
+              Publishing reproducible first-principles hardware analyses, interactive Roofline &amp; KV-cache diagnostic tools, and raw cross-device benchmark CSVs strictly on permissive public models and datasets to help edge ML engineers size deployments accurately.
+            </p>
+          </div>
+          <a class="repo-link" href="https://github.com/steventu27/edge-roofline-lab" target="_blank" rel="noopener noreferrer">Inspect Open Benchmarks on GitHub ↗</a>
+        </article>
+
+        <article class="repo-card">
+          <div>
+            <h3 style="font-family:var(--font-serif); font-size:1.12rem;">Peer Review &amp; Research Community</h3>
+            <p>
+              ACM Certified Reviewer and active member of the ML systems and on-device AI community; participating in peer-review service and open benchmarking across efficient ML, quantization, speech systems, and embedded hardware architecture.
+            </p>
+          </div>
+          <a class="repo-link" href="https://orcid.org/0009-0007-8218-2213" target="_blank" rel="noopener noreferrer">Verify Academic Record on ORCID ↗</a>
+        </article>
+      </div>
+    </section>
+
+    <!-- PUBLIC-SAFE BACKGROUND & EDUCATION -->
+    <section class="section" id="background" style="border-bottom:none; padding-bottom:24px;">
+      <div class="section-header">
+        <h2 class="section-title">Background &amp; Education</h2>
+        <span class="section-kicker">Public Summary</span>
+      </div>
+
+      <div class="timeline">
+        <div class="timeline-item">
+          <div class="timeline-period">2025 – Present</div>
+          <div>
+            <div class="timeline-role">Software Engineer (ML Systems) · Mountain View, CA</div>
+            <div class="timeline-desc">On-device ML inference, model compression, compiler optimization, and heterogeneous edge accelerator deployment.</div>
+          </div>
+        </div>
+        <div class="timeline-item">
+          <div class="timeline-period">2021 – 2025</div>
+          <div>
+            <div class="timeline-role">Senior Machine Learning Engineer · Black Sesame Technologies, San Jose, CA</div>
+            <div class="timeline-desc">Hardware-aware performance estimation, quantization/pruning toolchains, and model deployment for custom automotive NPU/ASIC silicon.</div>
+          </div>
+        </div>
+        <div class="timeline-item">
+          <div class="timeline-period">2018 – 2019</div>
+          <div>
+            <div class="timeline-role">M.S. in Financial Engineering · USC Viterbi School of Engineering</div>
+            <div class="timeline-desc">Los Angeles, CA · Quantitative modeling, numerical optimization, applied mathematics, and machine learning systems.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FOOTER & PERSONAL DISCLAIMER -->
+    <footer class="site-footer">
+      <div class="footer-links">
+        <a href="index.html">Home</a>
+        <a href="posts/hardware-aware-edge-speech-compression.html">Blog B0</a>
+        <a href="https://github.com/steventu27/edge-roofline-lab" target="_blank" rel="noopener noreferrer">edge-roofline-lab</a>
+        <a href="https://github.com/steventu27" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://orcid.org/0009-0007-8218-2213" target="_blank" rel="noopener noreferrer">ORCID</a>
+        <a href="mailto:steventu27@gmail.com">Contact</a>
+      </div>
+      <p class="disclaimer-text">
+        <strong>Personal Site Disclaimer:</strong> This website is maintained independently by Wentao Tu in personal off-hours using only publicly available resources. All views, technical writing, code, and benchmarks presented here are solely my own and do not represent those of any current or past employer.
+      </p>
+      <p class="disclaimer-text">© 2026 Wentao Tu · Built as a zero-dependency static monograph for open technical sharing.</p>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      const root = document.documentElement;
+      const btn = document.getElementById("themeToggle");
+      const saved = localStorage.getItem("steventu27-theme");
+      if (saved === "dark" || saved === "light") {
+        root.setAttribute("data-theme", saved);
+      }
+      function updateLabel() {
+        const current = root.getAttribute("data-theme");
+        const isDark = current === "dark" || (current === "auto" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        btn.textContent = isDark ? "Light" : "Dark";
+      }
+      updateLabel();
+      btn.addEventListener("click", function () {
+        const current = root.getAttribute("data-theme");
+        const isDark = current === "dark" || (current === "auto" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        const next = isDark ? "light" : "dark";
+        root.setAttribute("data-theme", next);
+        localStorage.setItem("steventu27-theme", next);
+        updateLabel();
+      });
+
+      // Interactive 3-Track Category Filter
+      const filterBtns = document.querySelectorAll(".filter-btn");
+      const postCards = document.querySelectorAll(".post-card[data-track]");
+      filterBtns.forEach(function (fb) {
+        fb.addEventListener("click", function () {
+          const target = fb.getAttribute("data-filter");
+          filterBtns.forEach(function (b) { b.classList.remove("active"); });
+          fb.classList.add("active");
+          postCards.forEach(function (card) {
+            const match = target === "all" || card.getAttribute("data-track") === target;
+            card.classList.toggle("hidden-by-filter", !match);
+          });
+        });
+      });
+    })();
+  </script>
+</body>
+</html>
