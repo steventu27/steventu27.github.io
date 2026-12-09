@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Half of Whisper-Tiny Is a Lookup Table: Memory Physics of On-Device Speech AI — Wentao Tu</title>
   <meta name="description" content="Four concrete traps that break naive on-device speech deployments—Roofline memory walls, 51% vocabulary bloat, W4A16 NPU dequant stalls, and DDR ping-pong—and how rank-adaptive SVD, W4A8, and heterogeneous scheduling fix them." />
-  <link rel="canonical" href="https://steventu27.github.io/posts/hardware-aware-edge-speech-compression.html" />
+  <link rel="canonical" href="https://wentaotu.site/posts/hardware-aware-edge-speech-compression.html" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Instrument+Serif:ital@0;1&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"
@@ -16,12 +16,13 @@
   <link rel="stylesheet" href="../assets/style.css" />
 </head>
 <body>
+  <div class="read-progress" id="readProgress" aria-hidden="true"></div>
 
   <div class="page-shell">
     <header class="site-nav">
       <a class="site-brand" href="../index.html">
         <span class="brand-dot" aria-hidden="true"></span>
-        <span>← steventu27.github.io</span>
+        <span>← wentaotu.site</span>
       </a>
       <nav class="nav-links" aria-label="Article Navigation">
         <a href="../index.html#writing">All Writing</a>
@@ -317,7 +318,7 @@ for name, vocab, d_model, total in models:
 
     <footer class="site-footer">
       <div class="footer-links">
-        <a href="../index.html">Personal Site (steventu27.github.io)</a>
+        <a href="../index.html">wentaotu.site</a>
         <a href="https://github.com/steventu27/edge-roofline-lab" target="_blank" rel="noopener noreferrer">edge-roofline-lab</a>
         <a href="https://github.com/steventu27" target="_blank" rel="noopener noreferrer">GitHub (@steventu27)</a>
         <a href="https://huggingface.co/steven27" target="_blank" rel="noopener noreferrer">Hugging Face (@steven27)</a>
@@ -335,7 +336,7 @@ for name, vocab, d_model, total in models:
     (function () {
       const root = document.documentElement;
       const btn = document.getElementById("themeToggle");
-      const saved = localStorage.getItem("steventu27-theme");
+      const saved = localStorage.getItem("wentaotu-theme");
       if (saved === "dark" || saved === "light") {
         root.setAttribute("data-theme", saved);
       }
@@ -350,9 +351,18 @@ for name, vocab, d_model, total in models:
         const isDark = current === "dark" || (current === "auto" && window.matchMedia("(prefers-color-scheme: dark)").matches);
         const next = isDark ? "light" : "dark";
         root.setAttribute("data-theme", next);
-        localStorage.setItem("steventu27-theme", next);
+        localStorage.setItem("wentaotu-theme", next);
         updateLabel();
       });
+
+      const bar = document.getElementById("readProgress");
+      if (bar) {
+        window.addEventListener("scroll", function () {
+          const h = document.documentElement;
+          const denom = h.scrollHeight - h.clientHeight;
+          bar.style.width = denom > 0 ? Math.min(100, (h.scrollTop / denom) * 100) + "%" : "0%";
+        }, { passive: true });
+      }
     })();
   </script>
 </body>
