@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="auto">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Open Source — Wentao Tu</title>
+  <meta name="description" content="Open-source analytical Roofline calculators, Apple M4 KV-cache raw CSV benchmarks, and upstream ML systems contributions by Wentao Tu." />
+  <link rel="canonical" href="https://wentaotu.site/opensource.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/style.css?v=20261209-v4" />
+</head>
+<body>
+
+  <div class="page-shell">
+    <header class="site-nav">
+      <a class="site-brand" href="index.html">
+        <span class="brand-mark" aria-hidden="true">WT</span>
+        <span class="brand-text">
+          <span class="brand-name">Wentao Tu</span>
+          <span class="brand-domain">wentaotu.site</span>
+        </span>
+      </a>
+      <nav class="nav-links" aria-label="Primary Navigation">
+        <a href="index.html">Home</a>
+        <a href="writing.html">Writing</a>
+        <a class="active" href="opensource.html">Open Source</a>
+        <a href="about.html">About</a>
+        <button class="theme-btn" id="themeToggle" type="button" aria-label="Toggle color theme">Dark</button>
+      </nav>
+    </header>
+
+    <header class="page-header reveal reveal-1">
+      <h1>Open Source &amp; Benchmarks</h1>
+      <p>
+        Clean-room analytical tools, reproducible hardware benchmark harnesses, and public upstream engineering across on-device ML ecosystems.
+      </p>
+    </header>
+
+    <section class="reveal reveal-2" style="display:flex; flex-direction:column; gap:20px;">
+      <article class="surface-card" style="padding:28px;">
+        <div class="oss-top">
+          <span class="pill-live" style="font-family:var(--font-mono); font-size:11.5px;">Flagship Tool · Apache-2.0</span>
+          <span style="font-family:var(--font-mono); font-size:12px; color:var(--ink-muted);">Zero Third-Party Dependencies</span>
+        </div>
+        <h2 style="font-family:var(--font-mono); font-size:1.3rem; margin:6px 0 10px;">
+          <a href="https://github.com/steventu27/edge-roofline-lab" target="_blank" rel="noopener noreferrer" style="color:var(--ink);">steventu27/edge-roofline-lab ↗</a>
+        </h2>
+        <p style="font-size:15px; line-height:1.68; color:var(--ink-secondary); margin:0 0 18px; max-width:72ch;">
+          A clean-room analytical Roofline, KV-cache memory-wall, and quantization/SVD Pareto diagnostic suite covering public LLMs, VLMs, speech ASR models, and edge/automotive NPUs—paired with real Apple M4 (<code>0 → 32K</code>) Metal benchmark scripts and raw CSV measurements.
+        </p>
+
+        <div class="focus-grid" style="margin-bottom:20px;">
+          <div class="stat-tile" style="padding:14px 16px;">
+            <div class="stat-k">Analytical Engine</div>
+            <div class="stat-v" style="margin-bottom:4px;">Pure Python CLI</div>
+            <div style="font-size:13px; color:var(--ink-secondary);">Parses any Hugging Face <code>config.json</code> and sweeps <code>FP16 / W8 / W4A8 / KV4 / SVD</code> recipes.</div>
+          </div>
+          <div class="stat-tile" style="padding:14px 16px;">
+            <div class="stat-k">Visual Instrument</div>
+            <div class="stat-v" style="margin-bottom:4px;">Offline SVG Dashboard</div>
+            <div style="font-size:13px; color:var(--ink-secondary);">Single-file HTML/SVG Roofline, memory stack, and 2K–64K KV curve with 13 public hardware presets.</div>
+          </div>
+          <div class="stat-tile" style="padding:14px 16px;">
+            <div class="stat-k">Real Silicon Data</div>
+            <div class="stat-v" style="margin-bottom:4px;">Apple M4 Raw CSVs</div>
+            <div style="font-size:13px; color:var(--ink-secondary);">Reproducible <code>llama.cpp</code> Metal <code>f16 / q8_0 / q4_0</code> sweeps revealing the 8K crossover and 2.04× 32K gain.</div>
+          </div>
+        </div>
+
+<pre style="margin:0 0 18px;"><code>git clone https://github.com/steventu27/edge-roofline-lab.git
+cd edge-roofline-lab
+python3 -m roofline pareto --model qwen3-1.7b --hardware apple-m4-24gb --context 32768
+open web/index.html   # launch offline interactive Roofline dashboard</code></pre>
+
+        <div class="hero-actions">
+          <a class="btn-primary" href="https://github.com/steventu27/edge-roofline-lab" target="_blank" rel="noopener noreferrer">View on GitHub ↗</a>
+          <a class="btn-secondary" href="https://github.com/steventu27/edge-roofline-lab/tree/main/benchmarks/m4_kv_cache" target="_blank" rel="noopener noreferrer">Browse M4 Raw CSVs ↗</a>
+        </div>
+      </article>
+
+      <div class="two-col">
+        <article class="oss-card">
+          <div>
+            <div class="oss-top">
+              <span style="font-family:var(--font-mono); font-size:11px; color:var(--ink-muted);">GitHub</span>
+              <span style="font-family:var(--font-mono); font-size:11.5px; color:var(--ink-muted);">@steventu27</span>
+            </div>
+            <h3>Upstream Contributions</h3>
+            <p>
+              Public upstream commits, issues, and technical discussions across open-source on-device ML runtimes, SIMD kernels, and heterogeneous inference frameworks.
+            </p>
+          </div>
+          <a class="oss-link" href="https://github.com/steventu27" target="_blank" rel="noopener noreferrer">github.com/steventu27 ↗</a>
+        </article>
+
+        <article class="oss-card">
+          <div>
+            <div class="oss-top">
+              <span style="font-family:var(--font-mono); font-size:11px; color:var(--ink-muted);">Hugging Face</span>
+              <span style="font-family:var(--font-mono); font-size:11.5px; color:var(--ink-muted);">@steven27</span>
+            </div>
+            <h3>Model &amp; Benchmark Hub</h3>
+            <p>
+              Public profile hosting open-weight evaluation configs and reproducible community benchmarks built strictly on permissive MIT / Apache-2.0 models.
+            </p>
+          </div>
+          <a class="oss-link" href="https://huggingface.co/steven27" target="_blank" rel="noopener noreferrer">huggingface.co/steven27 ↗</a>
+        </article>
+      </div>
+    </section>
+
+    <footer class="site-footer">
+      <div class="footer-links">
+        <a href="index.html">Home</a>
+        <a href="writing.html">Writing</a>
+        <a href="opensource.html">Open Source</a>
+        <a href="about.html">About</a>
+        <a href="https://github.com/steventu27" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://orcid.org/0009-0007-8218-2213" target="_blank" rel="noopener noreferrer">ORCID</a>
+        <a href="mailto:steventu27@gmail.com">steventu27@gmail.com</a>
+      </div>
+      <p class="disclaimer-text">
+        <strong>Personal Site Disclaimer:</strong> Maintained independently by Wentao Tu in personal off-hours using only publicly available resources. All views, technical writing, code, and benchmarks presented here are solely my own and do not represent those of any current or past employer.
+      </p>
+      <p class="disclaimer-text">© 2026 Wentao Tu · wentaotu.site</p>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      const root = document.documentElement;
+      const btn = document.getElementById("themeToggle");
+      const saved = localStorage.getItem("wentaotu-theme");
+      if (saved === "dark" || saved === "light") {
+        root.setAttribute("data-theme", saved);
+      }
+      function updateLabel() {
+        const cur = root.getAttribute("data-theme");
+        const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        const isDark = cur === "dark" || (cur === "auto" && prefersDark);
+        btn.textContent = isDark ? "Light" : "Dark";
+      }
+      updateLabel();
+      btn.addEventListener("click", function () {
+        const cur = root.getAttribute("data-theme");
+        const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        const isDark = cur === "dark" || (cur === "auto" && prefersDark);
+        const next = isDark ? "light" : "dark";
+        root.setAttribute("data-theme", next);
+        localStorage.setItem("wentaotu-theme", next);
+        updateLabel();
+      });
+    })();
+  </script>
+</body>
+</html>
