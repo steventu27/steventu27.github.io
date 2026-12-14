@@ -127,21 +127,21 @@
       </div>
 
       <div id="latest-writing">
-        <a class="writing-card" data-post-id="blog-b0" href="posts/hardware-aware-edge-speech-compression.html">
+        <a class="writing-card" data-post-id="blog-e1" href="posts/edge-llm-kv-cache-inference-infra.html">
           <div>
             <div class="writing-meta">
               <span class="pill-live">Published · Dec 2026</span>
-              <span>Speech &amp; Audio</span>
-              <span>10 min · 4 figures</span>
+              <span>LLMs &amp; Multimodal Infra</span>
+              <span>~10 min read · 3 SVG figures</span>
             </div>
-            <h3 class="writing-title">Half of Whisper-Tiny Is a Lookup Table: Memory Physics of On-Device Speech AI</h3>
+            <h3 class="writing-title">Why a "3B" Model Blows Past 4 GB RAM: KV-Cache Arithmetic for Edge LLMs</h3>
             <p class="writing-excerpt">
-              Multiply <code>51,865 × 384</code> in <code>whisper-tiny</code> and 19.9M of its 39M parameters sit in one lookup table. Four hardware traps—Roofline walls, vocabulary bloat, <code>W4A16</code> NPU stalls, and DDR ping-pong—plus honest caveats.
+              Feed 32K tokens to a 0.79 GiB 4-bit <code>Qwen3-1.7B</code> and its FP16 KV cache explodes to 3.50 GiB—4.4× larger than the model itself. Exact byte and bandwidth math across <code>Phi-3.5-mini</code>, <code>Qwen3</code>, and <code>Llama-3.2-3B</code>, plus the four practical levers (GQA/MLA, <code>KIVI</code>/<code>W4A8KV4</code>, speculative decoding, hybrid routing) and honest caveats.
             </p>
             <span class="writing-cta">Read article →</span>
           </div>
           <div class="writing-thumb">
-            <img src="assets/figures/fig2_embedding_tax.svg" alt="Vocabulary embedding parameter share across Whisper, Moonshine, and Qwen3-ASR-0.6B" loading="lazy" />
+            <img src="assets/figures/e1_fig1_kv_memory_explosion.svg" alt="Why a "3B" Model Blows Past 4 GB RAM: KV-Cache Arithmetic for Edge LLMs" loading="lazy" />
           </div>
         </a>
       </div>

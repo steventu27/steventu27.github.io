@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="auto">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Why a "3B" Model Blows Past 4 GB RAM: KV-Cache Arithmetic for Edge LLMs — Wentao Tu</title>
+  <meta name="description" content="Exact KV-cache byte and bandwidth arithmetic for Phi-3.5-mini, Qwen3-1.7B/4B, and Llama-3.2-3B—showing how FP16 KV caches exceed 4-bit weights by 4.4x at 32K context, and how GQA, MLA, KIVI/W4A8KV4, and speculative decoding fix it." />
+  <link rel="canonical" href="https://wentaotu.site/posts/edge-llm-kv-cache-inference-infra.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"
+          onload="renderMathInElement(document.body, {delimiters:[{left:'$$',right:'$$',display:true},{left:'\\(',right:'\\)',display:false}]});"></script>
+  <link rel="stylesheet" href="../assets/style.css?v=20261209-v4" />
+</head>
+<body>
+  <div class="read-progress" id="readProgress" aria-hidden="true"></div>
+
+  <div class="page-shell">
+    <header class="site-nav">
+      <a class="site-brand" href="../index.html">
+        <span class="brand-mark" aria-hidden="true">WT</span>
+        <span class="brand-text">
+          <span class="brand-name">Wentao Tu</span>
+          <span class="brand-domain">wentaotu.site</span>
+        </span>
+      </a>
+      <nav class="nav-links" aria-label="Primary Navigation">
+        <a href="../index.html">Home</a>
+        <a class="active" href="../writing.html">Writing</a>
+        <a href="../opensource.html">Open Source</a>
+        <a href="../about.html">About</a>
+        <button class="theme-btn" id="themeToggle" type="button" aria-label="Toggle color theme">Dark</button>
+      </nav>
+    </header>
+
+    <main class="article-wrap">
+      <!-- MANDATORY LINE 1 ABOVE-THE-FOLD FTC DISCLOSURE -->
+      <aside class="ftc-banner" role="note" aria-label="Employee and Personal Views Disclosure">
+        <strong>#googleemployee — Disclaimer:</strong> I am employed by Google, Inc., but this article was written independently in my personal time using only publicly available resources. All views, benchmarks, and opinions expressed here are solely my own and do not represent those of my employer.
+      </aside>
+
+      <header class="reveal reveal-1">
+        <p class="eyebrow">Explainer E1 · Inference Infrastructure &amp; Multimodal Edge AI</p>
+        <h1 class="article-title">Why a "3B" Model Blows Past 4 GB RAM: KV-Cache Arithmetic for Edge LLMs</h1>
+        <div class="article-meta">
+          <span>By Wentao Tu</span>
+          <span>·</span>
+          <span>~10 min read</span>
+          <span>·</span>
+          <span>Inference Infra · Edge LLMs · Multimodal AI · KV-Cache</span>
+        </div>
+      </header>
+
+      <article class="article-body reveal reveal-2">
+        <p style="font-size:17.5px; color:var(--ink);">
+          Take <code>Qwen3-1.7B</code>, quantize its weights to 4 bits, and check the disk size: roughly <strong>0.79 GiB</strong>. Looks effortless for a 4 GB edge device, right?
+        </p>
+        <p style="font-size:17.5px; color:var(--ink);">
+          Now feed it 32,000 tokens of context—a couple of PDFs, six tiled camera frames, or a long voice session—with a default FP16 KV cache.
+        </p>
+        <p style="font-size:17.5px; color:var(--ink);">
+          Your KV cache just hit <strong>3.50 GiB</strong>. The cache is now <strong>4.4× larger than the entire model</strong>.
+        </p>
+        <p>
+          This is the single most common surprise when moving from quick toy demos to real on-device LLM and multimodal apps. You budget RAM around the weight file, ship to a 4 GB embedded box or an 8 GB phone, and watch the OS kill your process—or watch generation drop from ~22 tokens/sec down to ~7 tokens/sec—the moment real context arrives. You don't need a profiler to predict this; you only need two back-of-the-envelope formulas and four numbers from <code>config.json</code>.
+        </p>
+
+        <h2>1. Where Did the Other 3.5 GiB Go? (Exact KV-Cache Byte Math)</h2>
+        <p>
+          During autoregressive generation, self-attention at token \(t\) needs the Key (\(K\)) and Value (\(V\)) vectors of every earlier token \(1 \dots t-1\). Caching them in RAM avoids \(O(T^2)\) recomputation, and the exact memory per token is fixed by four fields in <code>config.json</code>:
+        </p>
+        <div class="equation-block">
+          $$\text{KV Bytes per Token} = 2 \;\times\; N_{\text{layers}} \;\times\; N_{\text{kv\_heads}} \;\times\; d_{\text{head}} \;\times\; b_{\text{elem}}$$
+        </div>
+        <p>
+          (<code>2</code> for \(K\) and \(V\); \(b_{\text{elem}} = 2\) bytes for FP16/BF16, <code>1</code> byte for INT8, <code>0.5</code> bytes for 4-bit KV.) Plug in four widely used public open models [1, 2, 3]—one <strong>Multi-Head Attention (MHA)</strong> model and three <strong>Grouped-Query Attention (GQA)</strong> models:
+        </p>
+
+<pre><code># Exact KV-cache &amp; weight footprint from public Hugging Face config.json specs
+# Formula: kv_bytes_per_tok = 2 (K&amp;V) * n_layers * n_kv_heads * head_dim * bytes_per_elem
+models = [
+    ("Phi-3.5-mini (MIT)",         "MHA (32 KV)", 3.8, 32, 32,  96),
+    ("Qwen3-4B (Apache-2.0)",      "GQA (8 KV)",  4.0, 36,  8, 128),
+    ("Llama-3.2-3B",               "GQA (8 KV)",  3.2, 28,  8, 128),
+    ("Qwen3-1.7B (Apache-2.0)",    "GQA (8 KV)",  1.7, 28,  8, 128),
+]
+for name, attn, params_b, L, n_kv, d in models:
+    w4_gib = (params_b * 1e9 * 0.5) / (1024**3)
+    kv_fp16_kib = (2 * L * n_kv * d * 2) / 1024
+    kv_8k_gib  = (kv_fp16_kib * 8192)  / (1024**2)
+    kv_32k_gib = (kv_fp16_kib * 32768) / (1024**2)
+    print(f"{name:24s} | W4:{w4_gib:4.2f} GiB | KV/tok:{kv_fp16_kib:4.0f} KiB | "
+          f"32K FP16:{kv_32k_gib:5.2f} GiB | 32K KV4:{kv_32k_gib/4:4.2f} GiB")</code></pre>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Public Open Model</th>
+                <th>Attention</th>
+                <th>W4 Weights</th>
+                <th>FP16 KV / Tok</th>
+                <th>FP16 KV @ 8K</th>
+                <th>FP16 KV @ 32K</th>
+                <th>Total @ 32K (W4+FP16)</th>
+                <th>Total @ 32K (W4+KV4)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Phi-3.5-mini</strong> (3.8B, MIT)</td>
+                <td>MHA (32 KV, d=96)</td>
+                <td>1.77 GiB</td>
+                <td><strong>384 KiB</strong></td>
+                <td>3.00 GiB</td>
+                <td><strong>12.00 GiB</strong></td>
+                <td><strong>13.77 GiB</strong></td>
+                <td>4.77 GiB</td>
+              </tr>
+              <tr>
+                <td><strong>Qwen3-4B</strong> (4.0B, Apache-2.0)</td>
+                <td>GQA (8 KV, d=128)</td>
+                <td>1.86 GiB</td>
+                <td><strong>144 KiB</strong></td>
+                <td>1.13 GiB</td>
+                <td><strong>4.50 GiB</strong></td>
+                <td><strong>6.36 GiB</strong></td>
+                <td><strong>2.99 GiB</strong></td>
+              </tr>
+              <tr>
+                <td><strong>Llama-3.2-3B</strong> (3.2B)</td>
+                <td>GQA (8 KV, d=128)</td>
+                <td>1.49 GiB</td>
+                <td><strong>112 KiB</strong></td>
+                <td>0.88 GiB</td>
+                <td><strong>3.50 GiB</strong></td>
+                <td><strong>4.99 GiB</strong></td>
+                <td><strong>2.37 GiB</strong></td>
+              </tr>
+              <tr>
+                <td><strong>Qwen3-1.7B</strong> (1.7B, Apache-2.0)</td>
+                <td>GQA (8 KV, d=128)</td>
+                <td>0.79 GiB</td>
+                <td><strong>112 KiB</strong></td>
+                <td>0.88 GiB</td>
+                <td><strong>3.50 GiB</strong></td>
+                <td><strong>4.29 GiB</strong> (KV 4.4× W4!)</td>
+                <td><strong>1.67 GiB</strong></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <figure class="article-figure">
+          <img src="../assets/figures/e1_fig1_kv_memory_explosion.svg" alt="Stacked bar chart comparing 4-bit model weights against FP16 and KV4 cache sizes at 8K and 32K context across Phi-3.5-mini, Qwen3-4B, Llama-3.2-3B, and Qwen3-1.7B" />
+          <figcaption>
+            <strong>Figure 1:</strong> Static W4 weights + KV cache at <code>8K</code> and <code>32K</code> context vs. <code>4 GB</code> and <code>8 GB</code> edge RAM ceilings. Even on a compact 1.7B model (<code>Qwen3-1.7B</code>), an uncompressed FP16 KV cache at 32K tokens consumes 3.50 GiB—4.4× larger than the 4-bit weights. Switching to 4-bit KV brings all three GQA models safely under 4 GB.
+          </figcaption>
+        </figure>
+
+        <h3>Why Images &amp; Audio Blow Up Context in Seconds</h3>
+        <p>
+          In pure text chat, 8,000 tokens feels far away. Once you add camera or microphone inputs, a single high-resolution image tiled through a Vision Transformer (ViT) turns into <strong>256–2,000+ visual tokens</strong>, and continuous audio at 12.5–50 Hz adds <strong>750–3,000 tokens per minute</strong>. A smart-home camera hub, automotive cabin assistant, or mobile PDF scanner can cross 8K–32K tokens in one turn.
+        </p>
+
+        <h2>2. The Second Surprise: Why Decode Speed Gets Cut in Half</h2>
+        <p>
+          Even if your device has 16 GB of RAM and never OOMs, a bloated KV cache still crushes latency. In <a href="hardware-aware-edge-speech-compression.html">Part 0</a>, we saw that <code>batch = 1</code> decoding is strictly memory-bandwidth-bound. The catch people forget is that <strong>each generated token must read the weights AND the entire accumulated KV cache out of off-chip LPDDR</strong>:
+        </p>
+        <div class="equation-block">
+          $$\text{Max Decode Speed (tok/s)} \;\le\; \frac{\text{Effective Memory Bandwidth}}{\text{Active Weight Bytes} \;+\; \text{KV Cache Bytes at Context } L}$$
+        </div>
+        <p>
+          On an illustrative <strong>50 GB/s mobile LPDDR SoC</strong> (~75% sustained utilization ≈ 37.5 GB/s effective) running a 4-bit <code>Llama-3.2-3B</code>, decode starts at <strong>~21.8 tok/s</strong> at 1K tokens, plunges to <strong>~7.0 tok/s</strong> at 32K tokens with FP16 KV, and jumps back to <strong>~14.8 tok/s (2.1× faster)</strong> purely by switching the KV cache to 4-bit precision.
+        </p>
+
+        <figure class="article-figure">
+          <img src="../assets/figures/e1_fig2_decode_speed_cliff.svg" alt="Analytical decode throughput ceiling versus context length from 0 to 32K tokens showing W4 plus KV4 sustaining over 2x higher speed than W4 plus FP16 KV" />
+          <figcaption>
+            <strong>Figure 2:</strong> Analytical <code>batch=1</code> decode speed ceiling on an illustrative 50 GB/s mobile LPDDR SoC (37.5 GB/s effective) for a 3.2B GQA model as context scales to 32K tokens. Compressing weights alone hits a steep KV-bandwidth cliff; adding <code>KV4</code> recovers &gt;2× speed at 32K context.
+          </figcaption>
+        </figure>
+
+        <div class="explainer-box">
+          <div class="explainer-label">Rule of Thumb · Prefill vs. Decode Want Opposite Fixes</div>
+          <p style="margin:0;">
+            <strong>Prefill (reading your prompt / image / audio)</strong> is <em>compute-bound</em>: fix it with NPU/GPU matrix TOPS, FlashAttention [4], and variable-length audio encoding. <strong>Decode (streaming tokens at <code>batch = 1</code>)</strong> is <em>memory-bandwidth-bound</em>: fix it by cutting <strong>total bytes read per step (<code>Weights + KV</code>)</strong>—or by generating multiple tokens per memory read.
+          </p>
+        </div>
+
+        <h2>3. Four Practical Levers That Actually Fix Edge Inference</h2>
+        <ol>
+          <li><strong>Pick the Right Attention Architecture (GQA &amp; Low-Rank MLA):</strong> <strong>GQA</strong> [5] cuts KV size 3–4× over MHA. <strong>Multi-Head Latent Attention (MLA, DeepSeek-V2)</strong> [6] applies the exact same low-rank compression idea from Part 0's SVD embeddings directly to the KV cache—projecting \(K\) and \(V\) into one tiny shared latent vector (&gt;93% KV reduction vs. MHA) whose up-projections absorb into linear weights at inference time.</li>
+          <li><strong>Quantize Keys and Values Differently (<code>KIVI</code> &amp; <code>W4A8KV4</code>):</strong> Because Keys have channel-wise outliers while Values have token-wise outliers, <strong>KIVI</strong> (ICML 2024) [7] quantizes Keys <em>per-channel</em> and Values <em>per-token</em> tuning-free (keeping a small recent FP16 residual buffer). <strong>QServe (<code>W4A8KV4</code>)</strong> [8] unifies 4-bit weights, 8-bit integer activations, and 4-bit KV onto native INT8 hardware paths.</li>
+          <li><strong>Stop Fragmenting RAM &amp; Multiply Arithmetic Intensity:</strong> Block-paged KV pools (<strong>PagedAttention</strong> [9]) eliminate contiguous-allocation fragmentation, while <strong>Speculative Decoding</strong> [10] lets a tiny draft model propose \(k\) tokens verified in one parallel forward pass—reading large weights from DRAM once per \(k\) tokens instead of \(k\) times.</li>
+          <li><strong>Partition Cleanly Inside the Device—and Route Smartly Across Edge &amp; Cloud:</strong> Across open runtimes (<strong>llama.cpp</strong>, <strong>PyTorch ExecuTorch</strong>, <strong>ONNX Runtime</strong>, <strong>MLX</strong>, and open mobile stacks like <strong>LiteRT</strong>), real products combine intra-device <code>CPU/GPU/NPU</code> partitioning with <strong>hybrid edge-cloud routing</strong>: handle 80–95% of routine, privacy-sensitive turns locally at $0 marginal API cost and escalate only rare complex queries to the cloud.</li>
+        </ol>
+
+        <figure class="article-figure">
+          <img src="../assets/figures/e1_fig3_multimodal_infra_stack.svg" alt="Unified five-stage edge multimodal inference infrastructure stack covering modality inputs, prefill engine, compressed KV store, W4A8 decode engine, and multimodal outputs" />
+          <figcaption>
+            <strong>Figure 3:</strong> How any-to-any edge workloads—combining speech (ASR/AST/Audio-to-Audio), vision/image, and text inputs through an edge LLM backbone to produce text, speech (TTS), or structured actions (Audio/Multimodal-to-Action)—converge onto one shared hardware-aware inference infrastructure stack.
+          </figcaption>
+        </figure>
+
+        <h2>4. When NOT to Worry About KV Compression (Honest Caveats)</h2>
+        <div class="explainer-box">
+          <div class="explainer-label">Honest Boundaries · Don't Over-Engineer If...</div>
+          <ol style="margin:6px 0 0; padding-left:20px;">
+            <li><strong>Short-context voice or command apps (<code>&lt;1,000</code> tokens):</strong> On a 3B GQA model at 1K tokens, an FP16 KV cache is only ~112 MB (~7% of 4-bit weights). Quantizing KV to 4 bits saves barely 80 MB and buys almost zero speedup—focus on weights and TTFT instead.</li>
+            <li><strong>Exact needle-in-a-haystack retrieval under extreme bit-widths:</strong> Aggressive 2-bit KV quantization can hurt exact ID/number recall across long documents unless you retain a small FP16 residual buffer (as KIVI does) or stay at INT8/INT4 KV and check your real eval.</li>
+            <li><strong>High-concurrency server inference:</strong> At large batch sizes, PagedAttention and continuous batching usually matter before exotic single-stream low-bit KV kernels.</li>
+          </ol>
+        </div>
+
+        <h2>5. Quick Diagnostic Cheat Sheet</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Symptom on Your Device</th>
+                <th>Physical Root Cause</th>
+                <th>Highest-Leverage Fix</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>OOM before generation even starts</strong></td>
+                <td>Oversized weights or giant vocab embeddings</td>
+                <td><strong>Rank-adaptive SVD</strong> on embeddings + <strong><code>W4A8</code></strong> weights</td>
+              </tr>
+              <tr>
+                <td><strong>OOM at 8K–32K turns or after images</strong></td>
+                <td>Uncompressed FP16 KV cache growing linearly</td>
+                <td><strong>GQA / MLA</strong> model + <strong><code>KIVI</code> / <code>KV4</code></strong> + Paged KV</td>
+              </tr>
+              <tr>
+                <td><strong>Slow Time-to-First-Token (<code>TTFT</code>)</strong></td>
+                <td>Compute-bound audio/vision encoder or long prefill</td>
+                <td>Variable-length encoding, FlashAttention, NPU prefill</td>
+              </tr>
+              <tr>
+                <td><strong>Tokens/sec decays as chat gets longer</strong></td>
+                <td><code>batch=1</code> streaming Weights + KV over LPDDR</td>
+                <td><strong><code>W4A8KV4</code></strong> + <strong>Speculative Decoding</strong></td>
+              </tr>
+              <tr>
+                <td><strong>Cloud bill kills hardware unit margin</strong></td>
+                <td>Per-minute/token OpEx on fixed-price device</td>
+                <td>Compressed local edge stack + <strong>Hybrid Edge-Cloud Routing</strong></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2>References (100% Public Literature &amp; Specs)</h2>
+        <ol class="references">
+          <li>Microsoft (2024). <em>Phi-3 Technical Report &amp; <code>microsoft/Phi-3.5-mini-instruct</code> (MIT) Public Configuration.</em> Hugging Face.</li>
+          <li>Qwen Team / Alibaba (2025). <em>Qwen3 Technical Report &amp; <code>Qwen/Qwen3-1.7B</code>, <code>Qwen/Qwen3-4B</code> (Apache-2.0) Public Configurations.</em> Hugging Face.</li>
+          <li>Meta AI (2024). <em>Llama 3.2 Edge Models (<code>Llama-3.2-3B</code>) Public Architecture Specifications.</em></li>
+          <li>Dao, T., et al. (2022/2023). <em>FlashAttention / FlashAttention-2: Fast and Memory-Efficient Exact Attention with IO-Awareness.</em> NeurIPS / ICLR.</li>
+          <li>Ainslie, J., et al. (2023). <em>GQA: Training Generalized Multi-Query Transformer Models from Multi-Head Checkpoints.</em> EMNLP 2023.</li>
+          <li>DeepSeek-AI (2024). <em>DeepSeek-V2: A Strong, Economical, and Efficient Mixture-of-Experts Language Model (Multi-head Latent Attention).</em> arXiv:2405.04434.</li>
+          <li>Liu, Z., et al. (2024). <em>KIVI: A Tuning-Free Asymmetric 2bit Quantization for KV Cache.</em> ICML 2024.</li>
+          <li>Lin, Y., et al. (2024). <em>QServe: W4A8KV4 Quantization and System Co-design for Efficient LLM Serving.</em> arXiv:2405.04532.</li>
+          <li>Kwon, W., et al. (2023). <em>Efficient Memory Management for Large Language Model Serving with PagedAttention (vLLM).</em> ACM SOSP 2023.</li>
+          <li>Leviathan, Y., Kalman, M., &amp; Matias, Y. (2023). <em>Fast Inference from Transformers via Speculative Decoding.</em> ICML 2023.</li>
+        </ol>
+      </article>
+    </main>
+
+    <footer class="site-footer">
+      <div class="footer-links">
+        <a href="../index.html">wentaotu.site</a>
+        <a href="hardware-aware-edge-speech-compression.html">Part 0: Speech AI</a>
+        <a href="https://github.com/steventu27/edge-roofline-lab" target="_blank" rel="noopener noreferrer">edge-roofline-lab</a>
+        <a href="https://github.com/steventu27" target="_blank" rel="noopener noreferrer">GitHub (@steventu27)</a>
+        <a href="https://huggingface.co/steven27" target="_blank" rel="noopener noreferrer">Hugging Face (@steven27)</a>
+        <a href="https://orcid.org/0009-0007-8218-2213" target="_blank" rel="noopener noreferrer">ORCID</a>
+        <a href="https://openreview.net/profile?id=~Wentao_Tu1" target="_blank" rel="noopener noreferrer">OpenReview</a>
+        <a href="mailto:steventu27@gmail.com">steventu27@gmail.com</a>
+      </div>
+      <p class="disclaimer-text">
+        © 2026 Wentao Tu · Independent Edge-AI Research &amp; Technical Writing.
+      </p>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      const root = document.documentElement;
+      const btn = document.getElementById("themeToggle");
+      const saved = localStorage.getItem("wentaotu-theme");
+      if (saved === "dark" || saved === "light") {
+        root.setAttribute("data-theme", saved);
+      }
+      function updateLabel() {
+        const current = root.getAttribute("data-theme");
+        const isDark = current === "dark" || (current === "auto" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        btn.textContent = isDark ? "Light" : "Dark";
+      }
+      updateLabel();
+      btn.addEventListener("click", function () {
+        const current = root.getAttribute("data-theme");
+        const isDark = current === "dark" || (current === "auto" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        const next = isDark ? "light" : "dark";
+        root.setAttribute("data-theme", next);
+        localStorage.setItem("wentaotu-theme", next);
+        updateLabel();
+      });
+
+      const bar = document.getElementById("readProgress");
+      if (bar) {
+        window.addEventListener("scroll", function () {
+          const h = document.documentElement;
+          const denom = h.scrollHeight - h.clientHeight;
+          bar.style.width = denom > 0 ? Math.min(100, (h.scrollTop / denom) * 100) + "%" : "0%";
+        }, { passive: true });
+      }
+    })();
+  </script>
+</body>
+</html>
